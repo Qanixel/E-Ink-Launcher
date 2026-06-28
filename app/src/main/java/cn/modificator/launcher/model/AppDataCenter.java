@@ -25,6 +25,8 @@ public class AppDataCenter {
   public static final String WIFI_PACKAGE_NAME = "E-ink_Launcher.WiFi";
   /** 虚拟包名：一键锁屏入口 */
   public static final String LOCK_PACKAGE_NAME = "E-ink_Launcher.Lock";
+  /** 虚拟包名：后台清理入口 */
+  public static final String CLEAR_PACKAGE_NAME = "E-ink_Launcher.Clear";
 
   private final Context mContext;
   private final List<ResolveInfo> mApps = new ArrayList<>();
@@ -68,6 +70,7 @@ public class AppDataCenter {
     this.hideApps.clear();
     this.hideApps.addAll(hideApps);
     loadApps();
+    setPageShow();
   }
 
   public Set<String> getHideApps() {
@@ -78,6 +81,12 @@ public class AppDataCenter {
   // 列数/行数
   // =========================================================================
 
+  public void setColRowNum(int colNum, int rowNum) {
+    this.colNum = colNum;
+    this.rowNum = rowNum;
+    updatePageCount();
+    setPageShow();
+  }
   public void setColNum(int colNum) {
     this.colNum = colNum;
     updatePageCount();
@@ -114,16 +123,25 @@ public class AppDataCenter {
   // 翻页
   // =========================================================================
 
-  public void showNextPage() {
-    if (pageIndex >= pageCount) return;
+  public boolean showNextPage() {
+    if (pageIndex >= pageCount) return false;
     pageIndex++;
     setPageShow();
+    return true;
   }
 
-  public void showLastPage() {
-    if (pageIndex <= 0) return;
+  public boolean showLastPage() {
+    if (pageIndex <= 0) return false;
     pageIndex--;
     setPageShow();
+    return true;
+  }
+
+  public boolean showFirstPage() {
+    if (pageIndex == 0) return false;
+    pageIndex = 0;
+    setPageShow();
+    return true;
   }
 
   // =========================================================================
@@ -170,6 +188,9 @@ public class AppDataCenter {
     if (!hideApps.contains(WIFI_PACKAGE_NAME)) {
       mApps.add(createWifiIcon());
     }
+    if (!hideApps.contains(CLEAR_PACKAGE_NAME)) {
+      mApps.add(createClearIcon());
+    }
     sortApps();
     updatePageCount();
   }
@@ -182,6 +203,7 @@ public class AppDataCenter {
     mApps.addAll(mContext.getPackageManager().queryIntentActivities(mainIntent, 0));
     mApps.add(createPowerIcon());
     mApps.add(createWifiIcon());
+    mApps.add(createClearIcon());
     if (binder != null) {
       binder.setHideAppPkg(hideApps);
     }
@@ -190,6 +212,7 @@ public class AppDataCenter {
   }
 
   private void setPageShow() {
+    if (adapter == null || pageStatus == null) return;
     int itemCount = colNum * rowNum;
     int pageStart = pageIndex * itemCount;
     int pageEnd = Math.min(pageStart + itemCount, mApps.size());
@@ -225,6 +248,14 @@ public class AppDataCenter {
     resolveInfo.icon = R.drawable.ic_onekeylock;
     resolveInfo.activityInfo = new ActivityInfo();
     resolveInfo.activityInfo.packageName = LOCK_PACKAGE_NAME;
+    return resolveInfo;
+  }
+
+  private ResolveInfo createClearIcon(){
+    ResolveInfo resolveInfo = new ResolveInfo();
+    resolveInfo.icon = R.drawable.ic_onekeyclear;
+    resolveInfo.activityInfo = new ActivityInfo();
+    resolveInfo.activityInfo.packageName = CLEAR_PACKAGE_NAME;
     return resolveInfo;
   }
 }

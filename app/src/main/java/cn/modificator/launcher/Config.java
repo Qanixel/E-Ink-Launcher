@@ -23,6 +23,9 @@ public class Config {
   public static final String KEY_SHOW_STATUS_BAR = "launcherShowStatusBar";
   public static final String KEY_SHOW_CUSTOM_ICON = "launcherShowCustomIcon";
   public static final String KEY_SORT_MODE = "launcherSortMode";
+  public static final String KEY_THEME_MODE = "themeMode";
+  public static final String KEY_CLOCK_SHOW_SECONDS = "launcherClockShowSeconds";
+  public static final String KEY_SCREEN_ORIENTATION = "launcherScreenOrientation";
 
   // ---- 默认值 ----
   private static final int DEFAULT_COL_NUM = 5;
@@ -33,6 +36,9 @@ public class Config {
   private static final boolean DEFAULT_SHOW_STATUS_BAR = true;
   private static final boolean DEFAULT_SHOW_CUSTOM_ICON = false;
   private static final int DEFAULT_SORT_MODE = 0;
+  private static final int DEFAULT_THEME_MODE = 3;
+  private static final boolean DEFAULT_CLOCK_SHOW_SECONDS = false;
+  private static final int DEFAULT_SCREEN_ORIENTATION = 0;
 
   private static final String PREFS_FILE = "launcherPropertyFile";
 
@@ -46,7 +52,10 @@ public class Config {
   private boolean hideDivider;
   private boolean showStatusBar;
   private boolean showCustomIcon;
+  private boolean clockShowSeconds;
   private int sortMode = -1;
+  private int themeMode = -1;
+  private int screenOrientation = -1;
   private final Set<String> hideApps = new HashSet<>();
   private boolean hideAppsLoaded = false;
 
@@ -56,6 +65,7 @@ public class Config {
     this.hideDivider = prefs.getBoolean(KEY_HIDE_DIVIDER, DEFAULT_HIDE_DIVIDER);
     this.showStatusBar = prefs.getBoolean(KEY_SHOW_STATUS_BAR, DEFAULT_SHOW_STATUS_BAR);
     this.showCustomIcon = prefs.getBoolean(KEY_SHOW_CUSTOM_ICON, DEFAULT_SHOW_CUSTOM_ICON);
+    this.clockShowSeconds = prefs.getBoolean(KEY_CLOCK_SHOW_SECONDS, DEFAULT_CLOCK_SHOW_SECONDS);
     this.appNameLines = prefs.getInt(KEY_APP_NAME_LINES, DEFAULT_APP_NAME_LINES);
   }
 
@@ -87,6 +97,36 @@ public class Config {
     if (this.rowNum == rowNum) return;
     this.rowNum = rowNum;
     prefs.edit().putInt(KEY_ROW_NUM, rowNum).apply();
+  }
+
+  // ---- 主题模式 ----
+
+  public int getThemeMode() {
+    if (themeMode == -1) {
+      themeMode = prefs.getInt(KEY_THEME_MODE, DEFAULT_THEME_MODE);
+    }
+    return themeMode;
+  }
+
+  public void setThemeMode(int themeMode) {
+    if (this.themeMode == themeMode) return;
+    this.themeMode = themeMode;
+    prefs.edit().putInt(KEY_THEME_MODE, themeMode).apply();
+  }
+
+  // ---- 屏幕方向 ----
+
+  public int getScreenOrientation() {
+    if (screenOrientation == -1) {
+      screenOrientation = prefs.getInt(KEY_SCREEN_ORIENTATION, DEFAULT_SCREEN_ORIENTATION);
+    }
+    return screenOrientation;
+  }
+
+  public void setScreenOrientation(int screenOrientation) {
+    if (this.screenOrientation == screenOrientation) return;
+    this.screenOrientation = screenOrientation;
+    prefs.edit().putInt(KEY_SCREEN_ORIENTATION, screenOrientation).apply();
   }
 
   // ---- 隐藏应用 ----
@@ -167,6 +207,17 @@ public class Config {
   public void setShowCustomIcon(boolean show) {
     this.showCustomIcon = show;
     prefs.edit().putBoolean(KEY_SHOW_CUSTOM_ICON, show).apply();
+  }
+
+  // ---- 时钟显示秒 ----
+
+  public boolean isClockShowSeconds() {
+    return clockShowSeconds;
+  }
+
+  public void setClockShowSeconds(boolean show) {
+    this.clockShowSeconds = show;
+    prefs.edit().putBoolean(KEY_CLOCK_SHOW_SECONDS, show).apply();
   }
 
   // ---- 应用名行数 ----

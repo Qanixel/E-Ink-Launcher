@@ -1,6 +1,5 @@
 package cn.modificator.launcher;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.admin.DevicePolicyManager;
 import android.content.BroadcastReceiver;
@@ -9,24 +8,35 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
+import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
+
+import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
@@ -47,7 +57,7 @@ import cn.modificator.launcher.widgets.LauncherAdapter;
 /**
  * 主界面 Activity - E-Ink 墨水屏桌面启动器。
  */
-public class Launcher extends Activity
+public class Launcher extends AppCompatActivity
     implements AppItemBinder.Callback, EInkLauncherView.OnPageChangeListener,
     SettingFragment.OnSettingChangeListener {
 
@@ -59,6 +69,7 @@ public class Launcher extends Activity
   private BatteryView batteryProgress;
   private TextView batteryStatus;
   private TextView textClock;
+  private ImageView settingIcon;
 
   // ---- Data ----
   private AppDataCenter dataCenter;
@@ -69,9 +80,20 @@ public class Launcher extends Activity
   private LauncherAdapter adapter;
   private AppItemBinder binder;
   private boolean isSystemApp = false;
+  private int focusArea = FOCUS_NONE;
+  private int lastGridIndex = 0;
+  private boolean confirmLongPressed = false;
+  private final Handler clockHandler = new Handler(Looper.getMainLooper());
+  private boolean clockTickerRunning = false;
 
   // ---- Device Admin ----
   private DevicePolicyManager policyManager;
+
+  private static final int FOCUS_NONE = 0;
+  private static final int FOCUS_GRID = 1;
+  private static final int FOCUS_CLOCK = 2;
+  private static final int FOCUS_BATTERY = 3;
+  private static final int FOCUS_SETTING = 4;
 
   // ---- Receivers ----
   private FTPReceiver ftpReceiver = new FTPReceiver();
@@ -84,6 +106,14 @@ public class Launcher extends Activity
     @Override
     public void onReceive(Context context, Intent intent) {
       updateTimeShow();
+    }
+  };
+
+  private final Runnable clockTicker = new Runnable() {
+    @Override
+    public void run() {
+      updateTimeShow();
+      clockHandler.postDelayed(this, getNextClockTickDelay());
     }
   };
 
@@ -123,6 +153,12 @@ public class Launcher extends Activity
     setContentView(R.layout.launcher_activity);
 
     config = new Config(this);
+    applyScreenOrientation(config.getScreenOrientation());
+
+    // 主题切换
+    int themeMode = config.getThemeMode();
+    setThemeMode(themeMode);
+
     WifiControl.init(this);
     applyStatusBarVisibility();
 
@@ -131,6 +167,41 @@ public class Launcher extends Activity
     initViews();
     registerStaticReceivers();
     checkLaunchHomeNotification();
+  }
+
+  private void setThemeMode(int themeMode) {
+    Log.d("zyyme设置themeMode", String.valueOf(themeMode));
+    if (themeMode == 0) {
+      AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+    } else if (themeMode == 1) {
+      AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
+    } else if (themeMode == 2) {
+      AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+    } else if (themeMode == 3) {
+      AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
+      findViewById(R.id.launcherBg).post(new Runnable() {
+        @Override
+        public void run() {
+          findViewById(R.id.launcherBg).setBackgroundColor(0xffffffff);
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            getWindow().setStatusBarColor(0xffffffff);
+            getWindow().setNavigationBarColor(0xffffffff);
+          }
+        }
+      });
+    } else if (themeMode == 4) {
+      AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+      findViewById(R.id.launcherBg).post(new Runnable() {
+        @Override
+        public void run() {
+          findViewById(R.id.launcherBg).setBackgroundColor(0xff000000);
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            getWindow().setStatusBarColor(0xff000000);
+            getWindow().setNavigationBarColor(0xff000000);
+          }
+        }
+      });
+    }
   }
 
   @Override
@@ -153,6 +224,42 @@ public class Launcher extends Activity
     unregisterReceiver(appChangeReceiver);
   }
 
+  @Override
+  public boolean dispatchTouchEvent(MotionEvent ev) {
+    if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+      clearKeyboardFocus();
+    }
+    return super.dispatchTouchEvent(ev);
+  }
+
+  @Override
+  public boolean dispatchKeyEvent(KeyEvent event) {
+    if (getFragmentManager().getBackStackEntryCount() == 0 && isConfirmKey(event.getKeyCode())) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN) {
+        if (focusArea == FOCUS_NONE) {
+          confirmLongPressed = false;
+          return true;
+        }
+        if (event.getRepeatCount() > 0) {
+          if (!confirmLongPressed) {
+            confirmLongPressed = true;
+            performFocusedLongClick();
+          }
+          return true;
+        }
+        event.startTracking();
+        return true;
+      } else if (event.getAction() == KeyEvent.ACTION_UP) {
+        if (focusArea != FOCUS_NONE && !confirmLongPressed && !event.isCanceled()) {
+          performFocusedClick();
+        }
+        confirmLongPressed = false;
+        return true;
+      }
+    }
+    return super.dispatchKeyEvent(event);
+  }
+
   // =========================================================================
   // View 初始化
   // =========================================================================
@@ -165,11 +272,13 @@ public class Launcher extends Activity
     batteryProgress = findViewById(R.id.batteryProgress);
     batteryStatus = findViewById(R.id.batteryStatus);
     textClock = findViewById(R.id.textClock);
+    textClock.setBackgroundResource(R.drawable.footer_item_focus);
+    textClock.setClickable(true);
 
-    ImageView settingIcon = findViewById(R.id.toSetting);
+    settingIcon = findViewById(R.id.toSetting);
     settingIcon.setImageDrawable(
         Utils.tintDrawable(getResources().getDrawable(R.drawable.navibar_icon_settings_highlight),
-            ColorStateList.valueOf(0xff000000)));
+            ColorStateList.valueOf(getResources().getColor(R.color.textColor))));
 
     // 配置 Binder、Adapter、View
     iconCache = new IconCache();
@@ -187,25 +296,25 @@ public class Launcher extends Activity
     // 初始化数据中心
     dataCenter = new AppDataCenter(this);
     dataCenter.setSortMode(config.getSortMode());
-    dataCenter.setHideApps(config.getHideApps());
     dataCenter.setPageStatus(pageStatus);
-    dataCenter.setAdapter(adapter);
 
     // 一次性配置网格参数，避免多次重建
     launcherView.configure(config.getColNum(), config.getRowNum(), config.isHideDivider());
     dataCenter.setGridSize(config.getColNum(), config.getRowNum());
+    dataCenter.setAdapter(adapter);
+    dataCenter.setHideApps(config.getHideApps());
 
     // 翻页按钮
     findViewById(R.id.lastPage).setOnClickListener(new View.OnClickListener() {
       @Override
       public void onClick(View v) {
-        dataCenter.showLastPage();
+        showLastPageAndHideSelection();
       }
     });
     findViewById(R.id.nextPage).setOnClickListener(new View.OnClickListener() {
       @Override
       public void onClick(View v) {
-        dataCenter.showNextPage();
+        showNextPageAndHideSelection();
       }
     });
 
@@ -213,10 +322,8 @@ public class Launcher extends Activity
     findViewById(R.id.toSetting).setOnClickListener(new View.OnClickListener() {
       @Override
       public void onClick(View v) {
-        getFragmentManager().beginTransaction()
-            .replace(android.R.id.content, new SettingFragment())
-            .addToBackStack(null)
-            .commit();
+        clearKeyboardFocus();
+        openSettingsFragment();
       }
     });
 
@@ -228,6 +335,21 @@ public class Launcher extends Activity
         dataCenter.refreshAppList();
         config.setHideApps(dataCenter.getHideApps());
         v.setVisibility(View.GONE);
+      }
+    });
+    // 电池点击打开设置
+    batteryProgress.setOnClickListener(new View.OnClickListener() {
+      @Override
+      public void onClick(View v) {
+        clearKeyboardFocus();
+        openBatterySettings();
+      }
+    });
+    textClock.setOnClickListener(new View.OnClickListener() {
+      @Override
+      public void onClick(View v) {
+        clearKeyboardFocus();
+        openClockActivity();
       }
     });
 
@@ -277,12 +399,19 @@ public class Launcher extends Activity
   @Override
   public void onShowStatusBarChanged(boolean show) {
     applyStatusBarVisibility();
+    recreate();
   }
 
   @Override
   public void onShowCustomIconChanged(boolean show) {
     iconCache.markDirty();
     refreshIcons();
+  }
+
+  @Override
+  public void onClockShowSecondsChanged(boolean show) {
+    config.setClockShowSeconds(show);
+    updateClockRefreshMode();
   }
 
   @Override
@@ -298,6 +427,22 @@ public class Launcher extends Activity
     dataCenter.refreshAppList(binder.isDelete());
   }
 
+  @Override
+  public void onThemeModeChanged(int mode) {
+    if (mode == config.getThemeMode()) {
+      return;
+    }
+    config.setThemeMode(mode);
+    setThemeMode(mode);
+    recreate();
+  }
+
+  @Override
+  public void onScreenOrientationChanged(int mode) {
+    config.setScreenOrientation(mode);
+    applyScreenOrientation(mode);
+  }
+
   // =========================================================================
   // 布局更新
   // =========================================================================
@@ -306,6 +451,26 @@ public class Launcher extends Activity
     if (adapter == null || iconCache == null) return;
     iconCache.refreshCustomIcons(getExternalCacheDir() != null, config.isShowCustomIcon());
     adapter.refreshDisplay();
+  }
+
+  private void applyScreenOrientation(int mode) {
+    setRequestedOrientation(getRequestedOrientationForMode(mode));
+  }
+
+  private int getRequestedOrientationForMode(int mode) {
+    switch (mode) {
+      case 1:
+        return ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+      case 2:
+        return ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+      case 3:
+        return ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
+      case 4:
+        return ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+      case 0:
+      default:
+        return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    }
   }
 
   // =========================================================================
@@ -320,6 +485,8 @@ public class Launcher extends Activity
       lockScreen();
     } else if (AppDataCenter.WIFI_PACKAGE_NAME.equals(pkgName)) {
       WifiControl.onClickWifiItem();
+    } else if (AppDataCenter.CLEAR_PACKAGE_NAME.equals(pkgName)) {
+      cleanMemory();
     } else {
       ComponentName comp = new ComponentName(info.activityInfo.packageName, info.activityInfo.name);
       Intent intent = new Intent(Intent.ACTION_MAIN);
@@ -338,6 +505,8 @@ public class Launcher extends Activity
       showPowerMenu();
     } else if (AppDataCenter.WIFI_PACKAGE_NAME.equals(packageName)) {
       WifiControl.onLongClickWifiItem();
+    } else if (AppDataCenter.CLEAR_PACKAGE_NAME.equals(packageName)) {
+      // 内存清理图标，不做任何操作
     } else {
       showAppInfoDialog(info, packageName);
     }
@@ -361,12 +530,12 @@ public class Launcher extends Activity
 
   @Override
   public void onPageNext() {
-    dataCenter.showNextPage();
+    showNextPageAndHideSelection();
   }
 
   @Override
   public void onPagePrev() {
-    dataCenter.showLastPage();
+    showLastPageAndHideSelection();
   }
 
   private void showPowerMenu() {
@@ -426,13 +595,17 @@ public class Launcher extends Activity
     if (textClock == null || calendar == null) return;
 
     boolean is24Hour = DateFormat.is24HourFormat(this);
+    boolean showSeconds = config != null && config.isClockShowSeconds();
     calendar.setTimeInMillis(System.currentTimeMillis());
 
     StringBuilder sb = new StringBuilder("yyyy-MM-dd ");
     if (!is24Hour && isChina) {
       sb.append(Utils.getAMPMCNString(calendar.get(Calendar.HOUR), calendar.get(Calendar.AM_PM)));
     }
-    sb.append(is24Hour ? "HH:mm" : "hh:mm");
+    sb.append(is24Hour ? "H:mm" : "h:mm");
+    if (showSeconds) {
+      sb.append(":ss");
+    }
     if (!is24Hour && !isChina) {
       sb.append(" a");
     }
@@ -505,11 +678,7 @@ public class Launcher extends Activity
       registerCompatReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
       batteryRegistered = true;
     }
-    if (!timeRegistered) {
-      registerCompatReceiver(timeReceiver, new IntentFilter(Intent.ACTION_TIME_TICK));
-      timeRegistered = true;
-    }
-    updateTimeShow();
+    updateClockRefreshMode();
     if (!usbRegistered) {
       registerUsbReceiver();
     }
@@ -530,6 +699,7 @@ public class Launcher extends Activity
       unregisterReceiver(timeReceiver);
       timeRegistered = false;
     }
+    stopClockTicker();
     if (usbRegistered) {
       unregisterReceiver(usbReceiver);
       usbRegistered = false;
@@ -555,30 +725,314 @@ public class Launcher extends Activity
     Utils.registerReceiverCompat(this, receiver, filter);
   }
 
+  private void updateClockRefreshMode() {
+    updateTimeShow();
+    if (config != null && config.isClockShowSeconds()) {
+      if (timeRegistered) {
+        unregisterReceiver(timeReceiver);
+        timeRegistered = false;
+      }
+      startClockTicker();
+    } else {
+      stopClockTicker();
+      if (!timeRegistered) {
+        registerCompatReceiver(timeReceiver, new IntentFilter(Intent.ACTION_TIME_TICK));
+        timeRegistered = true;
+      }
+    }
+  }
+
+  private void startClockTicker() {
+    if (clockTickerRunning) return;
+    clockTickerRunning = true;
+    clockHandler.removeCallbacks(clockTicker);
+    clockHandler.postDelayed(clockTicker, getNextClockTickDelay());
+  }
+
+  private void stopClockTicker() {
+    clockTickerRunning = false;
+    clockHandler.removeCallbacks(clockTicker);
+  }
+
+  private long getNextClockTickDelay() {
+    return 1000 - System.currentTimeMillis() % 1000;
+  }
+
   // =========================================================================
   // 按键处理
   // =========================================================================
 
   @Override
   public boolean onKeyUp(int keyCode, KeyEvent event) {
-    if (keyCode == KeyEvent.KEYCODE_PAGE_UP) {
-      dataCenter.showLastPage();
-      return true;
-    } else if (keyCode == KeyEvent.KEYCODE_PAGE_DOWN) {
-      dataCenter.showNextPage();
-      return true;
-    } else if (keyCode == KeyEvent.KEYCODE_BACK) {
+    Log.d("zyyme onKeyUp", String.valueOf(keyCode));
+    if (getFragmentManager().getBackStackEntryCount() != 0 || !isLauncherNavigationKey(keyCode)) {
+      return super.onKeyUp(keyCode, event);
+    }
+    if (isConfirmKey(keyCode)) {
+      if (!confirmLongPressed) {
+        performFocusedClick();
+      }
+      confirmLongPressed = false;
       return true;
     }
-    return super.onKeyUp(keyCode, event);
+    return true;
   }
 
   @Override
   public boolean onKeyDown(int keyCode, KeyEvent event) {
-    if (keyCode == KeyEvent.KEYCODE_BACK && getFragmentManager().getBackStackEntryCount() == 0) {
+    Log.d("zyyme onKeyDown", String.valueOf(keyCode));
+    boolean hasFragment = getFragmentManager().getBackStackEntryCount() > 0;
+    if (hasFragment) {
+      if (keyCode == KeyEvent.KEYCODE_BACK) {
+        onBackPressed();
+        return true;
+      }
+      return super.onKeyDown(keyCode, event);
+    }
+
+    if (keyCode == KeyEvent.KEYCODE_BACK) {
+      showFirstPageAndKeepFocusState();
+      return true;
+    } else if (keyCode == KeyEvent.KEYCODE_PAGE_UP) {
+      showLastPageAndSelectFirst();
+      return true;
+    } else if (keyCode == KeyEvent.KEYCODE_PAGE_DOWN) {
+      showNextPageAndSelectFirst();
+      return true;
+    } else if (isConfirmKey(keyCode)) {
+      event.startTracking();
+      return true;
+    } else if (isDirectionKey(keyCode)) {
+      moveSelectionByKey(keyCode);
       return true;
     }
     return super.onKeyDown(keyCode, event);
+  }
+
+  @Override
+  public boolean onKeyLongPress(int keyCode, KeyEvent event) {
+    if (getFragmentManager().getBackStackEntryCount() == 0 && isConfirmKey(keyCode)) {
+      confirmLongPressed = true;
+      return performFocusedLongClick();
+    }
+    return super.onKeyLongPress(keyCode, event);
+  }
+
+  private boolean isLauncherNavigationKey(int keyCode) {
+    return keyCode == KeyEvent.KEYCODE_BACK
+        || keyCode == KeyEvent.KEYCODE_PAGE_UP
+        || keyCode == KeyEvent.KEYCODE_PAGE_DOWN
+        || isConfirmKey(keyCode)
+        || isDirectionKey(keyCode);
+  }
+
+  private boolean isConfirmKey(int keyCode) {
+    return keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+        || keyCode == KeyEvent.KEYCODE_ENTER
+        || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
+  }
+
+  private boolean isDirectionKey(int keyCode) {
+    return keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+        || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        || keyCode == KeyEvent.KEYCODE_DPAD_UP
+        || keyCode == KeyEvent.KEYCODE_DPAD_DOWN;
+  }
+
+  private void moveSelectionByKey(int keyCode) {
+    if (focusArea == FOCUS_NONE) {
+      focusGrid(launcherView.getSelectedIndex() < 0 ? 0 : launcherView.getSelectedIndex());
+      return;
+    }
+
+    if (focusArea == FOCUS_CLOCK || focusArea == FOCUS_BATTERY || focusArea == FOCUS_SETTING) {
+      moveFooterFocus(keyCode);
+      return;
+    }
+
+    if (keyCode == KeyEvent.KEYCODE_DPAD_UP && isOnTopRow()) {
+      expandNotifications();
+      return;
+    }
+
+    if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && isOnBottomRow()) {
+      lastGridIndex = launcherView.getSelectedIndex();
+      focusFooter(FOCUS_CLOCK);
+      return;
+    }
+
+    if (launcherView.moveSelection(keyCode)) return;
+
+    int selectedIndex = launcherView.getSelectedIndex();
+    if (selectedIndex < 0) return;
+
+    int colNum = config.getColNum();
+    if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && selectedIndex % colNum == 0) {
+      if (dataCenter.showLastPage()) {
+        launcherView.setSelectedIndex(launcherView.getCrossPageTargetIndex(selectedIndex, false));
+        focusGrid(launcherView.getSelectedIndex());
+      }
+    } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && selectedIndex % colNum == colNum - 1) {
+      if (dataCenter.showNextPage()) {
+        launcherView.setSelectedIndex(launcherView.getCrossPageTargetIndex(selectedIndex, true));
+        focusGrid(launcherView.getSelectedIndex());
+      }
+    }
+  }
+
+  private void moveFooterFocus(int keyCode) {
+    if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+      focusGrid(lastGridIndex);
+    } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focusArea == FOCUS_CLOCK) {
+      focusFooter(FOCUS_BATTERY);
+    } else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focusArea == FOCUS_BATTERY) {
+      focusFooter(FOCUS_CLOCK);
+    } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focusArea == FOCUS_BATTERY) {
+      focusFooter(FOCUS_SETTING);
+    } else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focusArea == FOCUS_SETTING) {
+      focusFooter(FOCUS_BATTERY);
+    }
+  }
+
+  private boolean isOnTopRow() {
+    int selectedIndex = launcherView.getSelectedIndex();
+    return selectedIndex >= 0 && selectedIndex < config.getColNum();
+  }
+
+  private boolean isOnBottomRow() {
+    int selectedIndex = launcherView.getSelectedIndex();
+    if (selectedIndex < 0) return false;
+    int colNum = config.getColNum();
+    return selectedIndex + colNum >= launcherView.getDisplayedItemCount();
+  }
+
+  private void performFocusedClick() {
+    if (focusArea == FOCUS_NONE) {
+      return;
+    }
+    if (focusArea == FOCUS_GRID) {
+      launcherView.performSelectedItemClick();
+    } else if (focusArea == FOCUS_CLOCK) {
+      textClock.performClick();
+    } else if (focusArea == FOCUS_BATTERY) {
+      batteryProgress.performClick();
+    } else if (focusArea == FOCUS_SETTING) {
+      settingIcon.performClick();
+    }
+  }
+
+  private boolean performFocusedLongClick() {
+    if (focusArea == FOCUS_NONE) {
+      return false;
+    }
+    if (focusArea == FOCUS_GRID) {
+      return launcherView.performSelectedItemLongClick();
+    }
+    return false;
+  }
+
+  private void focusGrid(int index) {
+    focusArea = FOCUS_GRID;
+    launcherView.setSelectedIndex(index);
+    launcherView.showSelection();
+    updateFooterFocus();
+  }
+
+  private void focusFooter(int area) {
+    focusArea = area;
+    launcherView.hideSelection();
+    updateFooterFocus();
+  }
+
+  private void clearKeyboardFocus() {
+    focusArea = FOCUS_NONE;
+    confirmLongPressed = false;
+    launcherView.hideSelection();
+    updateFooterFocus();
+  }
+
+  private void updateFooterFocus() {
+    if (textClock != null) {
+      textClock.setSelected(focusArea == FOCUS_CLOCK);
+    }
+    if (batteryProgress != null) {
+      batteryProgress.setSelected(focusArea == FOCUS_BATTERY);
+    }
+    if (settingIcon != null) {
+      settingIcon.setSelected(focusArea == FOCUS_SETTING);
+    }
+  }
+
+  private void openSettingsFragment() {
+    getFragmentManager().beginTransaction()
+        .replace(android.R.id.content, new SettingFragment())
+        .addToBackStack(null)
+        .commit();
+  }
+
+  private void openClockActivity() {
+    startActivity(new Intent(this, ClockActivity.class));
+  }
+
+  private void openBatterySettings() {
+    Intent intent = new Intent();
+    intent.setComponent(new ComponentName("com.android.settings", "com.android.settings.Settings$PowerUsageSummaryActivity"));
+    try {
+      startActivity(intent);
+    } catch (Exception e) {
+      Toast.makeText(Launcher.this, "无法打开电池设置", Toast.LENGTH_SHORT).show();
+      e.printStackTrace();
+    }
+  }
+
+  private void expandNotifications() {
+    try {
+      Object service = getSystemService("statusbar");
+      if (service == null) return;
+      String methodName = Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1
+          ? "expandNotificationsPanel"
+          : "expand";
+      Method method = service.getClass().getMethod(methodName);
+      method.invoke(service);
+    } catch (Exception ignored) {
+    }
+  }
+
+  private void showNextPageAndSelectFirst() {
+    if (dataCenter.showNextPage()) {
+      focusGrid(0);
+    }
+  }
+
+  private void showLastPageAndSelectFirst() {
+    if (dataCenter.showLastPage()) {
+      focusGrid(0);
+    }
+  }
+
+  private void showFirstPageAndKeepFocusState() {
+    boolean hadKeyboardFocus = focusArea != FOCUS_NONE;
+    dataCenter.showFirstPage();
+    if (hadKeyboardFocus) {
+      focusGrid(0);
+    } else {
+      launcherView.selectFirstAvailable();
+      clearKeyboardFocus();
+    }
+  }
+
+  private void showNextPageAndHideSelection() {
+    if (dataCenter.showNextPage()) {
+      launcherView.selectFirstAvailable();
+      clearKeyboardFocus();
+    }
+  }
+
+  private void showLastPageAndHideSelection() {
+    if (dataCenter.showLastPage()) {
+      launcherView.selectFirstAvailable();
+      clearKeyboardFocus();
+    }
   }
 
   @Override
@@ -640,6 +1094,30 @@ public class Launcher extends Activity
     if (resultCode == RESULT_OK && requestCode == REQUEST_DEVICE_ADMIN) {
       policyManager.lockNow();
     }
+  }
+
+  // =========================================================================
+  // 内存清理
+  // =========================================================================
+
+  private void cleanMemory() {
+    String size = null;
+    try {
+      Toast.makeText(this, R.string.clean_start, Toast.LENGTH_SHORT).show();
+      Process shellProcess = new ProcessBuilder(
+          getApplicationInfo().nativeLibraryDir + "/libfillRam.so").start();
+      java.io.BufferedReader reader = new java.io.BufferedReader(
+          new java.io.InputStreamReader(shellProcess.getInputStream()));
+      String line = "";
+      while (line != null) {
+        size = line;
+        line = reader.readLine();
+      }
+    } catch (Exception e) {
+      Toast.makeText(this, getString(R.string.clean_error, e.getMessage()), Toast.LENGTH_LONG).show();
+      Log.e("MemoryClean", "Error: " + e.getMessage());
+    }
+    Toast.makeText(this, getString(R.string.clean_done, size), Toast.LENGTH_SHORT).show();
   }
 
   // =========================================================================

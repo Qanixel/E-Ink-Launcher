@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/launcherBg"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:background="@color/mainBgColor">
 
     <cn.modificator.launcher.widgets.EInkLauncherView
         android:id="@+id/mList"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
         android:layout_marginBottom="10dp"
         android:layout_marginLeft="10dp"
         android:layout_marginRight="10dp"
@@ -17,7 +19,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="0.7dp"
-        android:background="#000000" />
+        android:background="@color/dividerColor" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -34,14 +36,19 @@
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:text="1/1"
-                android:textColor="#000000"
+                android:textColor="@color/textColor"
                 android:textSize="17sp" />
 
             <TextView
                 android:id="@+id/textClock"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="#000000"
+                android:layout_height="match_parent"
+                android:background="@drawable/footer_item_focus"
+                android:clickable="true"
+                android:gravity="center"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:textColor="@color/textColor"
                 android:textSize="16sp"/>
 
             <Space
@@ -59,14 +66,15 @@
                 <cn.modificator.launcher.widgets.BatteryView
                     android:id="@+id/batteryProgress"
                     android:layout_width="25dp"
-                    android:layout_height="25dp" />
+                    android:layout_height="25dp"
+                    android:background="@drawable/footer_item_focus" />
 
                 <TextView
                     android:id="@+id/batteryStatus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="充电中"
-                    android:textColor="#000000"
+                    android:textColor="@color/textColor"
                     android:textSize="9sp" />
             </LinearLayout>
 
@@ -75,7 +83,7 @@
                 android:id="@+id/toSetting"
                 android:layout_width="60dp"
                 android:layout_height="45dp"
-                android:background="?android:selectableItemBackground"
+                android:background="@drawable/footer_item_focus"
                 android:clickable="true"
                 android:padding="10dp"
                 android:src="@drawable/navibar_icon_settings_highlight" />

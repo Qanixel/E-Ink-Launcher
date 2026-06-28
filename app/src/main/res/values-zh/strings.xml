@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">E-Ink Launcher</string>
+    <string name="app_name">咩E-Ink Launcher</string>
     <string name="file_manager">文件浏览</string>
 
     <string name="empty_directory_hint">空文件夹</string>
@@ -24,9 +24,9 @@
     <string name="setting_set_font_size">设置字体大小</string>
     <string name="setting_apps_manager">管理应用</string>
     <string name="setting_open_device_manager">打开设备管理器</string>
-    <string name="setting_column_icons">每列图标</string>
+    <string name="setting_column_icons">每列图标(长)</string>
     <string name="toast_need_wifi_connnect">大哥诶，麻烦先把WIFI连上吧</string>
-    <string name="setting_row_icons">每行图标</string>
+    <string name="setting_row_icons">每行图标(短)</string>
     <string name="battery_heat">电池过热</string>
     <string name="battery_unknown">电池呢？</string>
     <string name="battery_charging">充电中</string>
@@ -50,6 +50,7 @@
     <string name="wifi_status_disconnecting">WiFi 断开中</string>
 
     <string name="item_lockscreen">一键锁屏</string>
+    <string name="item_clear">内存清理</string>
 
     <string-array name="power_menu">
         <item>关机</item>
@@ -71,11 +72,16 @@
     <string name="show_custom_icon">显示自定义图标</string>
     <string name="show_statusbar">显示状态栏</string>
     <string name="show_wifi_name">显示WiFi名字</string>
+    <string name="clock_show_seconds">时钟显示秒</string>
     <string name="notification_click_back_launcher">点击这里回到桌面</string>
     <string name="app_show_name">App 名字</string>
     <string name="setting_sort_mode">排序方式</string>
+    <string name="setting_screen_orientation">屏幕方向</string>
     <string name="sort_need_usage_permission">此排序模式需要授予使用情况访问权限</string>
     <string name="launch_failed">启动失败</string>
     <string name="launch_devicemanager">打开设备管理器</string>
-    <string name="launch_devicemanager_failed">请打开设备管理器并启用 E-Ink Launcher</string>
+    <string name="launch_devicemanager_failed">请打开设备管理器并启用 咩E-Ink Launcher</string>
+    <string name="clean_start">开始清理…</string>
+    <string name="clean_error">清理出错：%s</string>
+    <string name="clean_done">已清理：%s</string>
 </resources>

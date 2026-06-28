@@ -42,7 +42,10 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
     void onHideDividerChanged(boolean hide);
     void onShowStatusBarChanged(boolean show);
     void onShowCustomIconChanged(boolean show);
+    void onClockShowSecondsChanged(boolean show);
     void onSortModeChanged(int mode);
+    void onThemeModeChanged(int mode);
+    void onScreenOrientationChanged(int mode);
     void onEnterManageMode();
   }
 
@@ -52,6 +55,8 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
   private Spinner rowNumSpinner;
   private Spinner appNameLinesSpinner;
   private Spinner sortModeSpinner;
+  private Spinner themeModeSpinner;
+  private Spinner screenOrientationSpinner;
   private SeekBar fontControl;
   private View rootView;
   private TextView hideDivider;
@@ -59,7 +64,14 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
   private TextView ftpStatus;
   private TextView showStatusBar;
   private TextView showCustomIcon;
+  private TextView clockShowSeconds;
   private Config config;
+  private View changeFontSize;
+  private View deleteApp;
+  private View helpAbout;
+  private View menuFtp;
+  private View openDeviceManager;
+  private View showWifiName;
 
   @SuppressWarnings("deprecation")
   @Override
@@ -93,18 +105,17 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
   // =========================================================================
 
   private void initViews() {
-    rootView.findViewById(R.id.toBack).setOnClickListener(this);
+    View toBack = rootView.findViewById(R.id.toBack);
+    View btnHideFontControl = rootView.findViewById(R.id.btnHideFontControl);
+
+    toBack.setOnClickListener(this);
     rootView.findViewById(R.id.rootView).setOnClickListener(this);
-    rootView.findViewById(R.id.deleteApp).setOnClickListener(this);
-    rootView.findViewById(R.id.showWifiName).setOnClickListener(this);
-    rootView.findViewById(R.id.btnHideFontControl).setOnClickListener(this);
-    rootView.findViewById(R.id.changeFontSize).setOnClickListener(this);
-    rootView.findViewById(R.id.helpAbout).setOnClickListener(this);
-    rootView.findViewById(R.id.menu_ftp).setOnClickListener(this);
-    rootView.findViewById(R.id.openDeviceManager).setOnClickListener(this);
+    btnHideFontControl.setOnClickListener(this);
 
     showStatusBar = rootView.findViewById(R.id.showStatusBar);
     showCustomIcon = rootView.findViewById(R.id.showCustomIcon);
+    clockShowSeconds = rootView.findViewById(R.id.clockShowSeconds);
+    showWifiName = rootView.findViewById(R.id.showWifiName);
     ftpStatus = rootView.findViewById(R.id.ftp_status);
     ftpAddr = rootView.findViewById(R.id.ftp_addr);
     hideDivider = rootView.findViewById(R.id.hideDivider);
@@ -113,17 +124,72 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
     rowNumSpinner = rootView.findViewById(R.id.row_num_spinner);
     appNameLinesSpinner = rootView.findViewById(R.id.appNameLine);
     sortModeSpinner = rootView.findViewById(R.id.sortModeSpinner);
+    themeModeSpinner = rootView.findViewById(R.id.theme_mode_spinner);
+    screenOrientationSpinner = rootView.findViewById(R.id.screen_orientation_spinner);
+    changeFontSize = rootView.findViewById(R.id.changeFontSize);
+    deleteApp = rootView.findViewById(R.id.deleteApp);
+    helpAbout = rootView.findViewById(R.id.helpAbout);
+    menuFtp = rootView.findViewById(R.id.menu_ftp);
+    openDeviceManager = rootView.findViewById(R.id.openDeviceManager);
 
     showStatusBar.setOnClickListener(this);
     hideDivider.setOnClickListener(this);
     showCustomIcon.setOnClickListener(this);
+    clockShowSeconds.setOnClickListener(this);
+    showWifiName.setOnClickListener(this);
+    changeFontSize.setOnClickListener(this);
+    deleteApp.setOnClickListener(this);
+    helpAbout.setOnClickListener(this);
+    menuFtp.setOnClickListener(this);
+    openDeviceManager.setOnClickListener(this);
+
+    initDpadFocus(toBack, btnHideFontControl);
 
     // 初始化 UI 状态
     showStatusBar.getPaint().setStrikeThruText(config.isShowStatusBar());
     hideDivider.getPaint().setStrikeThruText(config.isHideDivider());
     hideDivider.setText(config.isHideDivider() ? "显示分隔线" : "隐藏分隔线");
     showCustomIcon.getPaint().setStrikeThruText(config.isShowCustomIcon());
+    clockShowSeconds.getPaint().setStrikeThruText(config.isClockShowSeconds());
     fontControl.setProgress((int) ((config.getFontSize() - 10) * 10));
+  }
+
+  private void initDpadFocus(View toBack, View btnHideFontControl) {
+    View[] menuItems = new View[] {
+        colNumSpinner,
+        rowNumSpinner,
+        appNameLinesSpinner,
+        sortModeSpinner,
+        screenOrientationSpinner,
+        hideDivider,
+        showStatusBar,
+        showWifiName,
+        showCustomIcon,
+        clockShowSeconds,
+        changeFontSize,
+        deleteApp,
+        themeModeSpinner,
+        openDeviceManager,
+        helpAbout,
+        menuFtp
+    };
+
+    for (View item : menuItems) {
+      makeFocusable(item);
+    }
+    makeFocusable(toBack);
+    makeFocusable(btnHideFontControl);
+    makeFocusable(fontControl);
+
+    colNumSpinner.requestFocus();
+  }
+
+  private void makeFocusable(View view) {
+    view.setFocusable(true);
+    view.setFocusableInTouchMode(false);
+    if (!(view instanceof Spinner) && !(view instanceof SeekBar)) {
+      view.setBackgroundResource(R.drawable.setting_item_focus);
+    }
   }
 
   private void initSpinners() {
@@ -190,6 +256,38 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
       public void onNothingSelected(AdapterView<?> parent) {
       }
     });
+
+    screenOrientationSpinner.setSelection(config.getScreenOrientation(), false);
+    screenOrientationSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+      @Override
+      public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+        if (position == config.getScreenOrientation()) {
+          return;
+        }
+        config.setScreenOrientation(position);
+        listener.onScreenOrientationChanged(position);
+      }
+
+      @Override
+      public void onNothingSelected(AdapterView<?> parent) {
+      }
+    });
+
+    themeModeSpinner.setSelection(config.getThemeMode(), false);
+    themeModeSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+      @Override
+      public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+        if (position == config.getThemeMode()) {
+          return;
+        }
+        config.setThemeMode(position);
+        listener.onThemeModeChanged(position);
+      }
+
+      @Override
+      public void onNothingSelected(AdapterView<?> parent) {
+      }
+    });
   }
 
   private void initFontControl() {
@@ -236,9 +334,11 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
     } else if (id == R.id.btnHideFontControl) {
       rootView.findViewById(R.id.menuList).setVisibility(View.VISIBLE);
       rootView.findViewById(R.id.font_control_p).setVisibility(View.GONE);
+      changeFontSize.requestFocus();
     } else if (id == R.id.changeFontSize) {
       rootView.findViewById(R.id.menuList).setVisibility(View.GONE);
       rootView.findViewById(R.id.font_control_p).setVisibility(View.VISIBLE);
+      fontControl.requestFocus();
     } else if (id == R.id.hideDivider) {
       handleToggleDivider();
     } else if (id == R.id.menu_ftp) {
@@ -247,6 +347,8 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
       handleShowWifiName();
     } else if (id == R.id.showCustomIcon) {
       handleToggleCustomIcon();
+    } else if (id == R.id.clockShowSeconds) {
+      handleToggleClockShowSeconds();
     } else if (id == R.id.openDeviceManager) {
       startActivity(new Intent().setComponent(
           new ComponentName("com.android.settings", "com.android.settings.DeviceAdminSettings")));
@@ -308,6 +410,13 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
     });
   }
 
+  private void handleToggleClockShowSeconds() {
+    boolean newValue = !config.isClockShowSeconds();
+    config.setClockShowSeconds(newValue);
+    clockShowSeconds.getPaint().setStrikeThruText(newValue);
+    listener.onClockShowSecondsChanged(newValue);
+  }
+
   @Override
   public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -349,10 +458,12 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
 
   private void startFtpServer() {
     getActivity().sendBroadcast(new Intent(FTPService.ACTION_START_FTPSERVER));
+    updateFtpStatus();
   }
 
   private void stopFtpServer() {
     getActivity().sendBroadcast(new Intent(FTPService.ACTION_STOP_FTPSERVER));
+    updateFtpStatus();
   }
 
   private void updateFtpStatus() {
@@ -377,11 +488,11 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
   }
 
   private String getFTPAddressString() {
-    if (FTPService.getLocalInetAddress(getActivity()) == null) {
+    java.net.InetAddress address = FTPService.getLocalInetAddress(getActivity());
+    if (address == null) {
       return null;
     }
-    return "ftp://" + FTPService.getLocalInetAddress(getActivity()).getHostAddress()
-        + ":" + FTPService.getPort();
+    return "ftp://" + address.getHostAddress() + ":" + FTPService.getPort();
   }
 
   // =========================================================================
@@ -403,6 +514,9 @@ public class SettingFragment extends Fragment implements View.OnClickListener {
   private final BroadcastReceiver ftpReceiver = new BroadcastReceiver() {
     @Override
     public void onReceive(Context context, Intent intent) {
+      if (FTPService.ACTION_FAILEDTOSTART.equals(intent.getAction())) {
+        Toast.makeText(getActivity(), "网络传书启动失败", Toast.LENGTH_SHORT).show();
+      }
       updateFtpStatus();
     }
   };
